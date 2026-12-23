@@ -53,5 +53,5 @@ img_file = "0_0-Hearts.png"
 # Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
 mode = "fast"
 # Set the display speed (0..7)
-speed = 4
+speed = 7
 gif_file = "Hearts.gif"
