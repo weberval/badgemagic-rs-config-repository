@@ -3,4 +3,4 @@
 mode = "fast"
 # Set the display speed (0..7)
 speed = 7
-gif_file = "config/heartbeat.gif"
+gif_file = "heartbeat.gif"
