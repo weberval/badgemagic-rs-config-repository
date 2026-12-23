@@ -1,0 +1,35 @@
+brightness = 1
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "center"
+# Set the display speed (0..7)
+speed = 4
+bitstring = """
+_________________________________________
+_________________________________________
+XXX_X_________________________________XXX
+X___X_____________X_X_____________X_X___X
+X___X_X___X__XXX__XXX_X___X__XXX__XXX___X
+X_____X___X_X___X__X__X___X_____X__X____X
+X_____X___X_XXXX______X___X__XXXX_______X
+X______X_X__X_____X_X__X_X__X___X_X_X___X
+XXX_____X____XXXX_XXX___X____XXXX_XXX_XXX
+___________________X_______________X_____
+_________________________________________
+"""
+
+[[message]]
+mode = "center"
+speed = 6
+text = "weva"
+
+[[message]]
+mode = "center"
+speed = 6
+text = "he/him"
+
+[[message]]
+mode = "center"
+speed = 6
+text = "9382"
