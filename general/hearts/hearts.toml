@@ -1,0 +1,57 @@
+brightness = 1
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/3_0-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/2_5-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/2_0-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/1_5-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/1_0-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/0_5-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+img_file = "config/0_0-Hearts.png"
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 4
+gif_file = "config/Hearts.gif"
