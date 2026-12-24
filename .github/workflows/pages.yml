@@ -213,6 +213,7 @@ jobs:
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>{esc(title)} · BadgeMagic Config Repository</title>
             <link rel="stylesheet" href="{prefix}style.css">
+            <link rel="icon" type="image/svg+xml" href="{prefix}favicon.svg">
           </head>
           <body>
           <nav class="topnav"><a class="brand" href="{prefix or './'}">BadgeMagic Configs</a><a href="https://github.com/weberval/badgemagic-rs-config-repository">GitHub repository</a></nav>
@@ -371,6 +372,7 @@ jobs:
               (DOCS / "style.css").write_text(CSS)
               (DOCS / "copy.js").write_text(COPY_JS)
               shutil.copytree(REPO / ".github" / "pages" / "fonts", DOCS / "fonts")
+              shutil.copy2(REPO / ".github" / "pages" / "favicon.svg", DOCS / "favicon.svg")
 
               summaries = []
               for folder in sorted(p for p in GENERAL.iterdir() if p.is_dir()):
