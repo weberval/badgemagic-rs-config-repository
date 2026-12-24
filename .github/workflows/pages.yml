@@ -1,0 +1,401 @@
+name: Build and deploy Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "general/**"
+      - ".github/pages/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "general/**"
+      - ".github/pages/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate site into docs/
+        shell: python3 {0}
+        run: |
+          # Build the GitHub Pages site in docs/ from the files in general/.
+          # Every subfolder of general/ becomes one sub-site. docs/ is regenerated on each run.
+          import html
+          import pathlib
+          import shutil
+          import struct
+          import tomllib
+
+          REPO = pathlib.Path.cwd()  # the workflow runs from the repository root
+          GENERAL = REPO / "general"
+          DOCS = REPO / "docs"
+          SCALE = 8  # on-screen magnification of the 11-pixel-high artwork
+          IMAGE_EXTS = {".png", ".gif"}
+
+          # Styling follows the BadgeMagic workshop site (badgemagic-rs-workshop/docs/assets/style.css),
+          # which takes its palette and fonts from the 40C3 hub theme. Fonts live in .github/pages/fonts/.
+          CSS = """@font-face { font-family: "Hack"; src: url("fonts/Hack-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+          @font-face { font-family: "Hack"; src: url("fonts/Hack-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+          @font-face { font-family: "Jersey 10"; src: url("fonts/Jersey10-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+          :root {
+            --bg: #001300; --text: #ebedf0; --text-muted: rgba(235, 237, 240, 0.72);
+            --green: #75b44b; --amber: #ffbc40; --amber-hover: #cc9633; --orange: #f88a30;
+            --teal: #15ada3; --violet: #ae81ff; --red: #ea6f82;
+            --code-bg: #242424; --code-text: #f8f8f2; --border: rgba(235, 237, 240, 0.16);
+            --mono: "Hack", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            --pixel: "Jersey 10", "Hack", ui-monospace, monospace;
+          }
+          * { box-sizing: border-box; }
+          html { scroll-behavior: smooth; }
+          body { margin: 0; font-family: var(--mono); font-size: 0.95rem; line-height: 1.55; color: var(--text); background: var(--bg); }
+          h1, h2, h3, th { font-family: var(--pixel); font-weight: 400; letter-spacing: -0.01em; }
+          a { color: var(--amber); text-decoration: none; }
+          a:hover { color: var(--amber-hover); text-decoration: underline; }
+
+          /* top navigation */
+          .topnav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 1rem; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+          .topnav .brand { font-family: var(--pixel); font-size: 1.3rem; color: var(--green); margin-right: auto; }
+          .topnav a:hover { text-decoration: none; }
+
+          /* hero with dotted LED-matrix backdrop */
+          .hero { position: relative; padding: 3rem 1.5rem 2.5rem; background-color: var(--bg); background-image: radial-gradient(circle, rgba(117, 180, 75, 0.16) 1.4px, transparent 1.6px); background-size: 12px 12px; border-bottom: 1px solid var(--border); }
+          .hero > * { max-width: 62rem; margin-left: auto; margin-right: auto; }
+          .eyebrow { display: inline-block; margin: 0 0 0.6rem; padding: 0.1rem 0.6rem; font-family: var(--pixel); font-size: 1.15rem; color: var(--bg); background: var(--orange); }
+          .hero h1 { margin: 0 0 0.6rem; font-size: clamp(2.6rem, 6vw, 4.2rem); line-height: 1; color: var(--green); }
+          .hero .lead { font-size: 1.1rem; max-width: 44rem; margin: 0 0 0.6rem; }
+
+          main { max-width: 62rem; margin: 0 auto; padding: 2rem 1rem 1rem; }
+
+          /* cards: coloured left border per section, as in the workshop */
+          .card { border: 1px solid var(--border); border-left: 8px solid var(--accent, var(--green)); padding: 1.5rem 1.6rem 1.3rem; margin-bottom: 1.4rem; }
+          .card > h2 { margin: 0 0 0.9rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); font-size: 2.3rem; line-height: 1.05; color: var(--accent, var(--green)); }
+          .card h3 { display: block; margin: 1.6rem 0 0.7rem; padding: 0.4rem 0.8rem; font-size: 1.6rem; line-height: 1.2; color: var(--accent, var(--green)); background: color-mix(in srgb, var(--accent, var(--green)) 22%, transparent); border-left: 8px solid var(--accent, var(--green)); }
+          .card h3::before { content: "\\25B8 "; }
+          .card > h3:first-of-type { margin-top: 0.4rem; }
+
+          /* plain sections (no card box), used for the bitstring templates */
+          .section-title { margin: 2.5rem 0 0.9rem; padding-bottom: 0.5rem; border-bottom: 3px solid var(--accent, var(--green)); font-size: 2.3rem; line-height: 1.05; color: var(--accent, var(--green)); }
+          .sprite { margin: 1.6rem 0; }
+          .sprite h3 { margin: 0 0 0.6rem; font-size: 1.6rem; color: var(--accent, var(--green)); }
+
+          /* graphics and templates */
+          figure.figure { margin: 1rem 0 1.6rem; }
+          img.art { image-rendering: pixelated; background: #111; display: block; border: 1px solid var(--border); }
+          .grid { display: grid; gap: 2px; width: max-content; }
+          .px { width: 14px; height: 14px; background: var(--code-bg); border-radius: 1px; }
+          .px.on { background: var(--green); }
+          .meta { color: var(--text-muted); font-size: 0.85rem; }
+
+          /* text, code and tables */
+          code { font-family: var(--mono); font-size: 0.88em; color: var(--amber); background: rgba(255, 188, 64, 0.1); padding: 0.05rem 0.3rem; }
+          pre { margin: 0.8rem 0 1rem; padding: 1rem 1.1rem; background: var(--code-bg); color: var(--code-text); border-left: 3px solid var(--accent, var(--green)); overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+          pre code { color: inherit; background: none; padding: 0; font-size: inherit; }
+          table { width: 100%; border-collapse: collapse; margin: 0.6rem 0 1rem; font-size: 0.88rem; }
+          th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+          th { font-size: 1.2rem; color: var(--accent, var(--green)); }
+          tbody tr:hover { background: rgba(117, 180, 75, 0.06); }
+          ul.files { list-style: none; padding: 0; margin: 0; }
+          ul.files li { padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
+
+          details { margin: 0.7rem 0; border: 1px solid var(--border); border-left: 4px solid var(--accent, var(--green)); background: rgba(235, 237, 240, 0.03); }
+          .codeblock { position: relative; margin: 0.8rem 0 1rem; }
+          .codeblock pre { margin: 0; }
+          .copy-btn { position: absolute; top: 0.45rem; right: 0.45rem; font-family: var(--mono); font-size: 0.75rem; color: var(--bg); background: var(--amber); border: 0; padding: 0.15rem 0.55rem; cursor: pointer; }
+          .copy-btn:hover { background: var(--amber-hover); }
+          details > summary { cursor: pointer; padding: 0.55rem 0.9rem; font-family: var(--pixel); font-size: 1.35rem; color: var(--accent, var(--green)); }
+          details > pre { margin: 0 0.9rem 0.9rem; }
+
+          .site-footer { text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 1.5rem 1rem 2.5rem; border-top: 1px solid var(--border); }
+          """
+
+
+          # --- image helpers ---------------------------------------------------------
+
+          def gif_frames(data):
+              """Count image descriptors in a GIF by walking its blocks."""
+              def skip_sub_blocks(pos):
+                  while True:
+                      n = data[pos]
+                      pos += 1
+                      if n == 0:
+                          return pos
+                      pos += n
+
+              flags = data[10]
+              pos = 13
+              if flags & 0x80:
+                  pos += 3 * 2 ** ((flags & 7) + 1)
+              frames = 0
+              while pos < len(data):
+                  block = data[pos]
+                  pos += 1
+                  if block == 0x21:  # extension
+                      pos = skip_sub_blocks(pos + 1)
+                  elif block == 0x2C:  # image descriptor
+                      frames += 1
+                      local_flags = data[pos + 8]
+                      pos += 9
+                      if local_flags & 0x80:
+                          pos += 3 * 2 ** ((local_flags & 7) + 1)
+                      pos = skip_sub_blocks(pos + 1)  # +1 skips LZW minimum code size
+                  else:  # trailer (0x3B) or unknown
+                      break
+              return frames
+
+
+          def image_info(path):
+              """Return (width, height, frames) for a PNG or GIF."""
+              data = path.read_bytes()
+              if data[:8] == b"\x89PNG\r\n\x1a\n":
+                  w, h = struct.unpack(">II", data[16:24])
+                  return w, h, 1
+              if data[:6] in (b"GIF87a", b"GIF89a"):
+                  w, h = struct.unpack("<HH", data[6:10])
+                  return w, h, gif_frames(data)
+              raise ValueError(f"unsupported image format: {path}")
+
+
+          # --- html helpers ----------------------------------------------------------
+
+          COPY_JS = """// Wraps every <pre> in a block with a Copy button.
+          document.querySelectorAll("pre").forEach(function (pre) {
+            var wrap = document.createElement("div");
+            wrap.className = "codeblock";
+            pre.parentNode.insertBefore(wrap, pre);
+            wrap.appendChild(pre);
+
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "copy-btn";
+            button.textContent = "Copy";
+            button.addEventListener("click", function () {
+              navigator.clipboard.writeText(pre.textContent).then(function () {
+                button.textContent = "Copied";
+                setTimeout(function () { button.textContent = "Copy"; }, 1500);
+              });
+            });
+            wrap.appendChild(button);
+          });
+          """
+
+
+          def esc(text):
+              return html.escape(str(text))
+
+
+          def title_from(stem):
+              return stem.replace("-", " ").replace("_", " ").title()
+
+
+          def page(title, depth, body, hero=""):
+              prefix = "../" * depth
+              return f"""<!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>{esc(title)} · BadgeMagic Config Repository</title>
+            <link rel="stylesheet" href="{prefix}style.css">
+          </head>
+          <body>
+          <nav class="topnav"><a class="brand" href="{prefix or './'}">BadgeMagic Configs</a></nav>
+          {hero}
+          <main>
+          {body}
+          </main>
+          <footer class="site-footer">Generated from <code>general/</code> by <code>.github/workflows/pages.yml</code>.</footer>
+          <script src="{prefix}copy.js" defer></script>
+          </body>
+          </html>
+          """
+
+
+          def card(color, title, inner):
+              return f'<section class="card" style="--accent: var(--{color})"><h2>{title}</h2>{inner}</section>'
+
+
+          def grid_html(rows):
+              width = max(len(r) for r in rows)
+              cells = []
+              for row in rows:
+                  row = row.ljust(width, "_")
+                  for ch in row:
+                      cells.append('<span class="px on"></span>' if ch == "X" else '<span class="px"></span>')
+              return (f'<div class="grid" style="grid-template-columns: repeat({width}, 14px)">'
+                      + "".join(cells) + "</div>")
+
+
+          def message_row(index, msg):
+              mode = msg.get("mode", "-")
+              speed = msg.get("speed", "-")
+              if "text" in msg:
+                  content = f'text: <code>{esc(msg["text"])}</code>'
+              elif "bitstring" in msg:
+                  content = f'bitstring:<pre>{esc(msg["bitstring"].strip(chr(10)))}</pre>'
+              elif "img_file" in msg:
+                  content = f'image: <code>{esc(msg["img_file"])}</code>'
+              elif "gif_file" in msg:
+                  content = f'animation: <code>{esc(msg["gif_file"])}</code>'
+              else:
+                  content = "<em>no content key</em>"
+              return f"<tr><td>{index}</td><td>{esc(mode)}</td><td>{esc(speed)}</td><td>{content}</td></tr>"
+
+
+          # --- sub-site builder ------------------------------------------------------
+
+          def build_subsite(folder):
+              name = folder.name
+              out = DOCS / "general" / name
+              out.mkdir(parents=True, exist_ok=True)
+
+              files = sorted(p for p in folder.iterdir() if p.is_file())
+              images = [p for p in files if p.suffix.lower() in IMAGE_EXTS]
+              configs = [p for p in files if p.suffix == ".toml"]
+              templates = [p for p in files if p.suffix == ".txt"]
+
+              # Copy every file so the file listing links resolve on the published site.
+              for p in files:
+                  shutil.copy2(p, out / p.name)
+
+              sections = []
+              intro_bits = []
+              if images:
+                  intro_bits.append(f"{len(images)} graphic(s)")
+              if configs:
+                  intro_bits.append(f"{len(configs)} config(s)")
+              if templates:
+                  intro_bits.append(f"{len(templates)} template(s)")
+              intro = f"<p>{esc(', '.join(intro_bits))}, generated from <code>general/{esc(name)}/</code>.</p>"
+
+              if images:
+                  figs = []
+                  for p in images:
+                      w, h, frames = image_info(p)
+                      kind = f"animated GIF, {frames} frames" if frames > 1 else ("GIF" if p.suffix == ".gif" else "PNG")
+                      figs.append(
+                          f'<figure class="figure"><img class="art" src="{esc(p.name)}" alt="{esc(p.stem)}" '
+                          f'width="{w * SCALE}" height="{h * SCALE}">'
+                          f'<figcaption class="meta">{esc(p.name)} · {w} × {h} · {kind}</figcaption></figure>'
+                      )
+                  sections.append(card("green", "Graphics", "".join(figs)))
+
+              if configs:
+                  blocks = []
+                  for p in configs:
+                      raw = p.read_text()
+                      cfg = tomllib.loads(raw)
+                      rows = "".join(message_row(i, m) for i, m in enumerate(cfg.get("message", []), 1))
+                      brightness = cfg.get("brightness")
+                      bright = f"<p>Brightness: <code>{esc(brightness)}</code></p>" if brightness is not None else ""
+                      blocks.append(
+                          f"<h3>{esc(p.name)}</h3>{bright}"
+                          "<table><tr><th>#</th><th>Mode</th><th>Speed</th><th>Content</th></tr>"
+                          f"{rows}</table>"
+                          f"<details><summary>Source</summary><pre>{esc(raw)}</pre></details>"
+                      )
+                  sections.append(card("amber", "Configs", "".join(blocks)))
+
+              if templates:
+                  cards = []
+                  for p in templates:
+                      rows = [r for r in p.read_text().splitlines() if r.strip()]
+                      w, h = max(len(r) for r in rows), len(rows)
+                      cards.append(
+                          f'<div class="sprite"><h3>{esc(title_from(p.stem))}</h3>'
+                          f"{grid_html(rows)}"
+                          f'<p class="meta">{w} × {h} pixels</p>'
+                          f"<details><summary>ASCII</summary><pre>{esc(chr(10).join(rows))}</pre></details></div>"
+                      )
+                  sections.append(card("teal", "Templates",
+                                       "<p>Use these rows in a <code>bitstring</code> message. "
+                                       "<code>X</code> is a lit pixel and <code>_</code> is off.</p>" + "".join(cards)))
+
+              listing = []
+              for p in files:
+                  extra = ""
+                  if p.suffix.lower() in IMAGE_EXTS:
+                      w, h, frames = image_info(p)
+                      extra = f" <span class=\"meta\">{w} × {h}{f', {frames} frames' if frames > 1 else ''}</span>"
+                  listing.append(f'<li><a href="{esc(p.name)}">{esc(p.name)}</a>{extra}</li>')
+              sections.append(card("violet", "Files", "<ul class=\"files\">" + "".join(listing) + "</ul>"))
+
+              hero = (f'<header class="hero"><p class="eyebrow">general/{esc(name)}</p>'
+                      f"<h1>{esc(title_from(name))}</h1>{intro}</header>")
+              (out / "index.html").write_text(page(title_from(name), 2, "".join(sections), hero=hero))
+              return name, len(images), len(configs), len(templates)
+
+
+          # --- site index ------------------------------------------------------------
+
+          def build_index(summaries):
+              items = []
+              for name, n_img, n_cfg, n_tpl in summaries:
+                  bits = []
+                  if n_img:
+                      bits.append(f"{n_img} graphic(s)")
+                  if n_cfg:
+                      bits.append(f"{n_cfg} config(s)")
+                  if n_tpl:
+                      bits.append(f"{n_tpl} template(s)")
+                  items.append(f'<li><a href="general/{esc(name)}/">{esc(title_from(name))}</a> '
+                               f'<span class="meta">{esc(", ".join(bits))}</span></li>')
+              hero = ('<header class="hero"><p class="eyebrow">BadgeMagic</p>'
+                      "<h1>Config Repository</h1>"
+                      "<p class=\"lead\">Configuration files and image assets for an LED badge driven by BadgeMagic. "
+                      "The display is 11 pixels high, so all artwork is sized to 11 rows.</p></header>")
+              body = card("green", "General", "<ul>" + "".join(items) + "</ul>")
+              (DOCS / "index.html").write_text(page("BadgeMagic Config Repository", 0, body, hero=hero))
+
+
+          def main():
+              if DOCS.exists():
+                  shutil.rmtree(DOCS)
+              DOCS.mkdir()
+              (DOCS / "style.css").write_text(CSS)
+              (DOCS / "copy.js").write_text(COPY_JS)
+              shutil.copytree(REPO / ".github" / "pages" / "fonts", DOCS / "fonts")
+
+              summaries = []
+              for folder in sorted(p for p in GENERAL.iterdir() if p.is_dir()):
+                  summaries.append(build_subsite(folder))
+              build_index(summaries)
+              print(f"built {len(summaries)} sub-site(s) into {DOCS.relative_to(REPO)}/")
+
+
+          main()
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    # Only deploy from main; pull requests just verify that the build works.
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
