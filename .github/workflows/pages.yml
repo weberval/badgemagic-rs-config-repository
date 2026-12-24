@@ -215,12 +215,12 @@ jobs:
             <link rel="stylesheet" href="{prefix}style.css">
           </head>
           <body>
-          <nav class="topnav"><a class="brand" href="{prefix or './'}">BadgeMagic Configs</a></nav>
+          <nav class="topnav"><a class="brand" href="{prefix or './'}">BadgeMagic Configs</a><a href="https://github.com/weberval/badgemagic-rs-config-repository">GitHub repository</a></nav>
           {hero}
           <main>
           {body}
           </main>
-          <footer class="site-footer">Generated from <code>general/</code> by <code>.github/workflows/pages.yml</code>.</footer>
+          <footer class="site-footer"><p>Content licensed under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> (Attribution-NonCommercial-ShareAlike 4.0 International).</p></footer>
           <script src="{prefix}copy.js" defer></script>
           </body>
           </html>
