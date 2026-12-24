@@ -1,0 +1,26 @@
+brightness = 1
+
+[[message]]
+mode = "fast"
+speed = 4
+gif_file = "battery-100.gif"
+
+[[message]]
+mode = "fast"
+speed = 4
+gif_file = "battery-75.gif"
+
+[[message]]
+mode = "fast"
+speed = 4
+gif_file = "battery-50.gif"
+
+[[message]]
+mode = "fast"
+speed = 4
+gif_file = "battery-25.gif"
+
+[[message]]
+mode = "fast"
+speed = 4
+gif_file = "battery-0.gif"
