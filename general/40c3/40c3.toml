@@ -1,0 +1,23 @@
+brightness = 1
+
+[[message]]
+# Set the display animation (left, right, up, down, center, fast, drop, curtain, laser)
+mode = "fast"
+# Set the display speed (0..7)
+speed = 5
+gif_file = "citizen-walk.gif"
+
+[[message]]
+mode = "right"
+speed = 6
+text = "MODEL_"
+
+[[message]]
+mode = "left"
+speed = 6
+text = "CITIZENS"
+
+[[message]]
+mode = "center"
+speed = 6
+text = "40C3"
